@@ -1,0 +1,79 @@
+{% extends "sourcing/base.html" %}
+{% block title %}Roles · Orin{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Workspace</p>
+    <h1>Roles</h1>
+    <p class="lede">Every shortlist starts from a role. Orin reads the JD, turns it into weighted requirements, and ranks the pool against them — with the reasoning attached.</p>
+  </div>
+  <div class="page-actions">
+    <button class="btn btn-primary" data-open-modal="modal-new-role">+ New role</button>
+  </div>
+</div>
+
+{% if cards %}
+<div class="role-grid">
+  {% for card in cards %}
+  <a class="role-card" href="{% url 'role' card.role.id %}">
+    <div class="role-card-top">
+      <div class="min-w-0">
+        <h2>{{ card.role.title }}</h2>
+        <p class="role-client">{{ card.role.client|default:"No client" }}<span class="dot-sep">·</span>{{ card.role.location_label }}</p>
+      </div>
+      <span class="pill {% if card.role.status == 'OPEN' %}pill-open{% else %}pill-muted{% endif %}">{{ card.role.get_status_display }}</span>
+    </div>
+
+    <div class="chip-row">
+      <span class="chip">{{ card.role.get_work_model_display }}</span>
+      <span class="chip">{{ card.role.get_seniority_display }}</span>
+      <span class="chip">{{ card.role.salary_label }}</span>
+    </div>
+
+    <div class="role-stats">
+      <div><b>{{ card.stats.candidates }}</b><span>in play</span></div>
+      <div><b class="ok">{{ card.stats.strong }}</b><span>strong</span></div>
+      <div><b>{{ card.stats.average_score }}</b><span>avg score</span></div>
+      <div><b class="{% if card.stats.blocked %}warn{% endif %}">{{ card.stats.blocked }}</b><span>blocked</span></div>
+    </div>
+
+    <div class="mini-list">
+      {% for row in card.top %}
+      <div class="mini-row">
+        <span class="mini-rank">{{ row.rank }}</span>
+        <span class="mini-name">{{ row.candidate.full_name }}</span>
+        <span class="mini-verdict verdict-{{ row.match.verdict|lower }}">{{ row.match.score }}</span>
+        <span class="mini-bar"><i style="--score: {{ row.match.score }}%"></i></span>
+      </div>
+      {% empty %}
+      <p class="muted small">Nobody scored yet — open the role and add candidates.</p>
+      {% endfor %}
+    </div>
+
+    <div class="role-card-foot">
+      <span>{{ card.requirements }} requirement{{ card.requirements|pluralize }}</span>
+      <span class="open-link">Open workspace <span aria-hidden="true">→</span></span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-panel">
+  <span class="empty-mark" aria-hidden="true">◈</span>
+  <h2>No roles yet</h2>
+  <p>Paste your first job description. Orin turns it into requirements you can edit, then ranks the talent pool against them.</p>
+  <button class="btn btn-primary" data-open-modal="modal-new-role">+ New role</button>
+</div>
+{% endif %}
+
+{% include "sourcing/_new_role_modal.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll('[data-open-modal="modal-new-role"]').forEach(function (el) {
+    el.addEventListener('click', function () { window.Orin.openModal('modal-new-role'); });
+  });
+</script>
+{% endblock %}

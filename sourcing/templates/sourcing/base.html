@@ -1,0 +1,45 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Orin · Sourcing{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'sourcing/app.css' %}" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230b0f14'/><circle cx='16' cy='16' r='7' fill='none' stroke='%234ade80' stroke-width='2.5'/><circle cx='16' cy='16' r='2.2' fill='%234ade80'/></svg>" />
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="{% url 'roles' %}">
+      <span class="brand-mark" aria-hidden="true"><i></i></span>
+      <span class="brand-name">Orin</span>
+      <span class="brand-sub">sourcing</span>
+    </a>
+
+    <nav class="nav" aria-label="Main">
+      <a href="{% url 'roles' %}"
+         class="nav-link {% if request.resolver_match.url_name == 'roles' or request.resolver_match.url_name == 'role' %}is-active{% endif %}">Roles</a>
+      <a href="{% url 'pool' %}"
+         class="nav-link {% if request.resolver_match.url_name == 'pool' or request.resolver_match.url_name == 'candidate' %}is-active{% endif %}">
+        Talent pool <span class="nav-count">{{ pool_count }}</span>
+      </a>
+    </nav>
+
+    <div class="topbar-right">
+      <span class="engine-chip" title="Scores come from a deterministic, auditable engine — never from a language model.">
+        <span class="dot"></span> Deterministic engine
+      </span>
+    </div>
+  </header>
+
+  <main class="main">
+    {% block content %}{% endblock %}
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div hidden>{% csrf_token %}</div>
+  <script src="{% static 'sourcing/app.js' %}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

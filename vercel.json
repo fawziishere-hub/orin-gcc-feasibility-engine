@@ -9,7 +9,7 @@
         "maxDuration": 60,
         "maxLambdaSize": "50mb",
         "includeFiles": [
-          "compliance_engine/**",
+          "sourcing/**",
           "orin_config/**"
         ]
       }

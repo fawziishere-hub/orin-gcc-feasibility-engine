@@ -1,44 +1,69 @@
-# Orin — GCC Feasibility & Total-Cost Engine
+# Orin — placement workspace for Cercli
 
-A plug-in backend + demo UI for **Cercli** (Dubai-based MENA HR, ATS, EOR and payroll platform)
-and **Orin**, its AI sourcing agent.
+Orin is Cercli's AI sourcing agent. This is the workspace it runs inside: a recruiter picks a
+role, Orin reads the job description into weighted requirements, and every candidate in the
+talent pool is ranked against them **with the evidence attached**.
 
-Given a candidate profile and a target entity, Orin answers the three questions a MENA recruiter
-actually has to answer before a shortlist goes out:
+```
+Role → parsed requirements → ranked shortlist → per-requirement evidence → shortlist
+```
 
-1. **Can we hire this person, and on which route?** — local transfer, new work permit, or Cercli EOR.
-2. **What does the employer really pay per month?** — base + GOSI/DEWS + end-of-service gratuity (+ EOR fee).
-3. **What does it cost to start, and how long until they start?** — visa/permit, medical + Emirates ID, onboarding days.
-
-Plus bilingual (English + Arabic) outreach copy ready to send.
+The product is built around the role, because that is the unit a recruiter actually works in.
+Costing and visa routing live in the compliance team's world; sourcing lives in this one.
 
 ---
 
-## Design rule: the LLM reads, the code does the maths
+## What the three screens do
+
+| Screen | Job |
+|---|---|
+| **Roles** | Every open req, its pipeline at a glance, and the three strongest people against it |
+| **Role workspace** | The requirements rail (editable, weighted) beside the ranked shortlist. Change a weight and the order recomputes |
+| **Candidate evidence** | One person against one role: every requirement marked MET / PARTIAL / MISS / UNKNOWN, with the quoted reason and the points earned |
+| **Talent pool** | Everyone sourced, deduped across sources, with their best-matching role |
+
+---
+
+## The design rule: parsers read, code computes
 
 | Layer | Owns |
 |---|---|
-| `services/llm_parser.py` | Reading the profile: location, work-auth signal, seniority, salary band, outreach copy |
-| `calculator.py` | **Every number.** Pure `Decimal` Python, no model calls, fully unit-tested |
-| `models.py` | `CountryComplianceRule` (seeded facts) + `CandidateSimulation` (audit trail) |
-| `services/pipeline.py` | The single parse → route → cost → outreach → persist path |
-| `schema.py` / `views.py` | GraphQL API + demo UI |
-| `tasks.py` | Batch enrichment for an Orin shortlist |
+| `services/jd_parser.py` | Turning a JD into requirement candidates: skills, years, languages, domain, salary band, must vs nice |
+| `services/candidate_parser.py` | Reading a pasted profile: name, title, location, years, skills, salary, authorisation, relocation |
+| `services/normalize.py` | The canonical vocabularies — skill synonyms, languages, cities, domains, illustrative FX rates |
+| `services/scoring.py` | **Every score.** Pure functions, no database, no model calls, fully unit-tested |
+| `services/ingest.py` | The single path: parse → dedupe/merge → persist → score against open roles |
+| `views.py` / `templates/` | Recruiter UI + the JSON API the UI talks to |
 
-A prompt-injected profile can change what the agent *says*. It can never change a costed number,
-because the calculator only consumes seeded rule rows and re-derives everything.
+A language model can help *read* messy text, but it can never write a score, a weight, or a
+blocker. Parsing is deterministic today; the parser functions are the seam where an LLM extractor
+can be added later, and its output would pass through the same normalisation and validation.
 
-Routes are chosen in `calculator.select_route` in a fixed precedence order:
+### How a score is made
 
-```
-abroad + jurisdiction at HIGH quota risk  → CERCLI_EOR       (no permit, 10 days)
-in-country + transferable permit          → LOCAL_TRANSFER   (no permit fee, ~40% onboarding time)
-in-country, no transferable permit        → NEW_WORK_PERMIT
-must relocate, quota available            → NEW_WORK_PERMIT
-target entity = CERCLI_EOR_REMOTE         → CERCLI_EOR
-```
+Each requirement has a weight (1–5) and a must-have flag. Must-haves count double.
 
-Seeded jurisdictions: `UAE_DIFC`, `UAE_MAINLAND`, `KSA_RIYADH`, `QATAR_DOHA`, `CERCLI_EOR_REMOTE`.
+| Status | Credit | Meaning |
+|---|---|---|
+| MET | 1.00 | Evidence found |
+| PARTIAL | 0.50 | Related or adjacent evidence (e.g. open to relocation, skill only mentioned) |
+| UNKNOWN | 0.25 | Our data is silent — verify, don't assume absence |
+| MISS | 0.00 | Evidence contradicts the requirement |
+
+`score = round(100 × earned ÷ possible)`.
+
+A missed **must-have** is a *blocker*: it is listed by name and caps the score at 65, so a blocked
+candidate can never outrank a clean match of the same shape. Verdicts: **Strong** (≥80, no
+blockers), **Promising** (≥60), **Stretch** (≥35), **Weak**.
+
+Salary comparison converts both sides to monthly USD through fixed illustrative rates, and treats
+a below-band expectation as a level check rather than a rejection.
+
+### Dedupe
+
+Profiles are merged on, in order: LinkedIn slug → email → exact name with no conflicting
+identifier. Every merged variant is kept and shown on the candidate page, so a recruiter can see
+that the same person arrived from LinkedIn and a referral.
 
 ---
 
@@ -46,121 +71,60 @@ Seeded jurisdictions: `UAE_DIFC`, `UAE_MAINLAND`, `KSA_RIYADH`, `QATAR_DOHA`, `C
 
 ```bash
 python -m venv .venv && .venv\Scripts\activate      # macOS/Linux: source .venv/bin/activate
-pip install -r requirements-dev.txt                 # runtime + pytest
+pip install -r requirements-dev.txt
 python manage.py migrate
-python manage.py seed_gcc_rules
+python manage.py seed_demo          # three roles, seventeen profile pastes → fifteen people, scored for real
 python manage.py runserver
 ```
 
-Open <http://127.0.0.1:8000/> for the demo UI, <http://127.0.0.1:8000/graphql> for GraphiQL.
-
-Deploying to Vercel? See **[DEPLOY.md](DEPLOY.md)** — it covers the two things that do not transfer
-(no SQLite filesystem, no Celery workers) and the Neon setup that replaces them.
+Open <http://127.0.0.1:8000/>. `seed_demo --force` rebuilds the demo from scratch. `/health` reports
+database and pool state.
 
 ### Configuration
 
-Create a `.env` file in the project root — it is git-ignored and entirely optional, since every
-setting has a working default. Only these keys are read:
+`.env` is optional and git-ignored; every setting has a working default.
 
 | Key | Default | Purpose |
 |---|---|---|
 | `DJANGO_SECRET_KEY` | dev value | Django secret |
 | `DJANGO_DEBUG` | `1` | `0` in production enables WhiteNoise |
-| `DATABASE_URL` | SQLite | Postgres/RDS in production |
-| `REDIS_URL` | unset → eager Celery | Celery broker |
-| `DEEPINFRA_API_KEY` | unset → mock parser | Orin profile parsing |
-| `DEEPINFRA_BASE_URL` | `https://api.deepinfra.com/v1/openai` | OpenAI-compatible base |
-| `DEEPINFRA_MODEL` | `meta-llama/Meta-Llama-3.1-70B-Instruct` | aliased server-side to Llama-3.3-Turbo |
-| `LLM_TIMEOUT_SECONDS` | `60` | read timeout for one structured call |
+| `DATABASE_URL` | SQLite | Postgres/Neon in production |
+| `DEEPINFRA_API_KEY` | unset | Reserved for an LLM extractor; not used by scoring |
 
-Tests:
+### Tests
 
 ```bash
-pytest        # 9 tests: pure calculator math + GraphQL end-to-end + task idempotency
-```
-
-### Zero-config by default
-
-- **No `DEEPINFRA_API_KEY`?** The deterministic heuristic parser takes over — the demo still works
-  and every number is still correct.
-- **No `DATABASE_URL`?** SQLite.
-- **No `REDIS_URL`?** Celery runs `CELERY_TASK_ALWAYS_EAGER=True`, so `.delay()` executes inline.
-  Set `REDIS_URL` and the same call becomes a real queued task — no code change.
-
-```bash
-# with Redis running, the batch runs on a worker instead
-celery -A orin_config worker -l info
+pytest        # 39 tests: parsers, scoring maths, dedupe, ingest, endpoints, CSRF
 ```
 
 ---
 
-## API
+## JSON API
 
-```graphql
-mutation {
-  simulateCandidateCompliance(
-    rawProfile: "Name: Omar Haddad\nSenior Backend Engineer in Dubai Marina. Valid UAE visa, transferable. AED 32,000 per month."
-    targetEntity: "UAE_DIFC"
-  ) {
-    route timeToStartDays quotaRiskLevel reasons llmSource
-    monthly { baseSalaryUsd employerSocialInsuranceUsd gratuityAccrualUsd totalUsd }
-    upfront { visaPermitUsd medicalIdUsd totalUsd }
-    annualEmployerCostUsd outreachEn outreachAr
-  }
-}
+The UI is server-rendered; these endpoints back its interactions and are usable on their own.
 
-query {
-  simulations(limit: 10) { id route monthly { totalUsd } parsed }
-  complianceRules { entityCode avgOnboardingDays quotaRiskLevel }
-}
-```
-
-`GET /health` returns engine status (stored simulations, whether DeepInfra is configured, eager Celery).
-
-Batch (Celery):
-
-```python
-from compliance_engine.tasks import process_orin_shortlist_batch
-process_orin_shortlist_batch.delay("batch-2024-11", profiles, "UAE_DIFC")
-```
-
-Re-running a batch is idempotent: `batch_key = batch_id:sha256(profile|entity)`, so retries and
-duplicate queue deliveries update rows rather than duplicating them.
-
----
-
-## Plugging into Cercli's stack
-
-The service is a normal Django app — it drops into the existing AWS deployment without a new runtime:
-
-```
-ALB → ECS (gunicorn, Django 5 + DRF + Strawberry)  → RDS Postgres   (DATABASE_URL)
-                     ↓ .delay()                       ↘ ElastiCache Redis (REDIS_URL)
-              Celery workers (process_orin_shortlist_batch)
-                     ↓
-              DeepInfra OpenAI-compatible API (DEEPINFRA_API_KEY, secrets manager)
-```
-
-1. **Postgres** — `DATABASE_URL=postgres://…` (RDS). Nothing else changes; JSONB stores `parsed`
-   and `cost_breakdown` natively.
-2. **Celery** — set `REDIS_URL`; mount `/graphql` and the ORM-backed tasks behind the existing API
-   gateway or keep them internal to the Orin VPC service.
-3. **LLM** — `DEEPINFRA_API_KEY` / `DEEPINFRA_MODEL` from secrets; swap the model without a deploy.
-4. **Rules ownership** — compliance owns `CountryComplianceRule` rows (Django admin is already
-   wired at `/admin/`), so legal can refresh fees and quota notes without shipping code.
-5. **Multi-tenancy** — add a `tenant`/`company` FK to `CandidateSimulation` and filter by request
-   context; the calculator is tenant-agnostic by design.
-6. **Static** — `python manage.py collectstatic`; WhiteNoise is enabled when `DJANGO_DEBUG=0`.
-
-### Where not to extend
-
-Don't let the LLM produce the cost breakdown "for natural language", and don't tune route selection
-by prompt. Both are audited numbers — extend `CountryComplianceRule` and `select_route` instead.
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/preview-jd` | Parse a JD without saving — the "what Orin understood" preview |
+| `POST` | `/api/roles` | Create a role from a JD; scores the whole pool |
+| `POST` | `/api/roles/<id>/candidates` | Paste one or many `---`-separated profiles into a role |
+| `POST` | `/api/candidates` | Add to the pool; scores against every open role |
+| `POST` | `/api/roles/<id>/rescore` | Recompute every match for the role |
+| `PATCH` | `/api/requirements/<id>` | Change weight or must-have; re-ranks the role |
+| `POST` | `/api/roles/<id>/requirements` | Add a manual requirement |
+| `POST` | `/api/matches/<id>/stage` | `RANKED`, `SHORTLISTED`, `DISMISSED` |
+| `GET` | `/health` | Engine + database status |
 
 ---
 
 ## Caveats
 
-Rule figures are **illustrative planning defaults** (MoHRE, HRSD/Nitaqat, GOSI, DEWS, gratuity
-accrual), not legal advice. Refresh them before quoting a client, and keep the paid-permit vs.
-bundled-EOR distinction in mind when comparing routes.
+- **Parsing is heuristic.** It handles the common profile/JD shapes well and degrades to UNKNOWN
+  rather than guessing. Requirements are editable, which is the designed correction path.
+- **FX rates are illustrative** and live in one dict in `normalize.py`.
+- **Name-only dedupe** can merge two different people who share a name. LinkedIn or email should
+  always be captured when available.
+- **No authentication or tenant scoping yet** — this is a single-team workspace, not multi-tenant.
+- Weights are defaults from the JD's structure, not legal or market truth. A recruiter owns them.
+
+Deploying to Vercel? See **[DEPLOY.md](DEPLOY.md)**.

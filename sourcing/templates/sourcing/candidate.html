@@ -1,0 +1,165 @@
+{% extends "sourcing/base.html" %}
+{% block title %}{{ candidate.full_name }} · Orin{% endblock %}
+
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="{% url 'roles' %}">Roles</a><span aria-hidden="true">/</span>
+  {% if role %}
+  <a href="{% url 'role' role.id %}">{{ role.title }}</a><span aria-hidden="true">/</span>
+  {% else %}
+  <a href="{% url 'pool' %}">Talent pool</a><span aria-hidden="true">/</span>
+  {% endif %}
+  <span>{{ candidate.full_name }}</span>
+</nav>
+
+<div class="cand-head">
+  <div class="avatar avatar-lg av-{{ candidate.avatar_tone }}">{{ candidate.initials }}</div>
+  <div class="min-w-0">
+    <h1>{{ candidate.full_name }}</h1>
+    <p class="cand-headline">{{ candidate.headline|default:"—" }}</p>
+    <div class="chip-row">
+      <span class="chip">{{ candidate.location_label }}</span>
+      <span class="chip">{{ candidate.years_label }} experience</span>
+      <span class="chip chip-auth auth-{{ candidate.work_authorization|lower }}">{{ candidate.get_work_authorization_display }}</span>
+      <span class="chip">{{ candidate.salary_label }}</span>
+      {% if candidate.notice_period_days %}<span class="chip">{{ candidate.notice_period_days }} days notice</span>{% endif %}
+      {% if candidate.open_to_relocation %}<span class="chip">Open to relocation</span>{% endif %}
+    </div>
+  </div>
+  <div class="page-actions">
+    {% if match %}
+    <button class="btn" id="cand-shortlist" data-match="{{ match.id }}"
+            data-stage="{% if match.stage == 'SHORTLISTED' %}RANKED{% else %}SHORTLISTED{% endif %}">
+      {% if match.stage == 'SHORTLISTED' %}Remove from shortlist{% else %}★ Shortlist{% endif %}
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+{% if match %}
+<div class="score-hero">
+  <div class="score-big verdict-text-{{ match.verdict|lower }}">{{ match.score }}</div>
+  <div class="score-hero-main">
+    <div class="score-hero-top">
+      <span class="verdict verdict-{{ match.verdict|lower }}">{{ match.get_verdict_display }}</span>
+      <span class="muted small">against <a href="{% url 'role' role.id %}">{{ role.title }}</a></span>
+    </div>
+    <div class="score-bar big"><i class="verdict-bg-{{ match.verdict|lower }}" style="--score: {{ match.score }}%"></i></div>
+    <p class="muted small">
+      {{ match.breakdown.earned }} of {{ match.breakdown.possible }} weighted points ·
+      {{ counts.MET|default:0 }} met · {{ counts.PARTIAL|default:0 }} partial ·
+      {{ counts.MISS|default:0 }} missed · {{ counts.UNKNOWN|default:0 }} unknown
+    </p>
+  </div>
+</div>
+
+{% if blockers %}
+<div class="alert alert-bad">
+  <strong>Must-have blocker{{ blockers|length|pluralize }}:</strong>
+  {{ blockers|join:", " }}. The score is capped until this is resolved or made nice-to-have.
+</div>
+{% endif %}
+{% else %}
+<div class="alert alert-muted">
+  This candidate is not scored against any open role yet. Add them to a role to see the evidence trail.
+</div>
+{% endif %}
+
+<div class="cand-layout">
+  <section class="breakdown">
+    <div class="panel">
+      <header class="panel-head">
+        <div>
+          <h2>Requirement-by-requirement</h2>
+          <p class="muted small">Every point is derived in code from the role's weights. The evidence is quoted from the profile.</p>
+        </div>
+      </header>
+
+      {% if match %}
+      <div class="req-group">
+        <p class="group-label">Must-have</p>
+        {% for item in items %}{% if item.is_must_have %}
+        <div class="evidence-item status-{{ item.status|lower }}">
+          <span class="status-ico">
+            {% if item.status == 'MET' %}✓{% elif item.status == 'PARTIAL' %}◐{% elif item.status == 'UNKNOWN' %}?{% else %}✗{% endif %}
+          </span>
+          <div class="evidence-main">
+            <div class="evidence-head">
+              <span class="evidence-label">{{ item.label }}</span>
+              <span class="evidence-kind">{{ item.kind }}</span>
+              <span class="evidence-points">{{ item.points }} / {{ item.possible }}</span>
+            </div>
+            <p class="evidence-text">{{ item.evidence }}</p>
+          </div>
+        </div>
+        {% endif %}{% endfor %}
+      </div>
+
+      <div class="req-group">
+        <p class="group-label">Nice to have</p>
+        {% for item in items %}{% if not item.is_must_have %}
+        <div class="evidence-item status-{{ item.status|lower }}">
+          <span class="status-ico">
+            {% if item.status == 'MET' %}✓{% elif item.status == 'PARTIAL' %}◐{% elif item.status == 'UNKNOWN' %}?{% else %}✗{% endif %}
+          </span>
+          <div class="evidence-main">
+            <div class="evidence-head">
+              <span class="evidence-label">{{ item.label }}</span>
+              <span class="evidence-kind">{{ item.kind }}</span>
+              <span class="evidence-points">{{ item.points }} / {{ item.possible }}</span>
+            </div>
+            <p class="evidence-text">{{ item.evidence }}</p>
+          </div>
+        </div>
+        {% endif %}{% endfor %}
+      </div>
+      {% else %}
+      <p class="muted">No scoring data.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <aside class="cand-side">
+    <div class="panel">
+      <header class="panel-head"><h2>Profile</h2></header>
+      <dl class="meta-list">
+        <div><dt>Current title</dt><dd>{{ candidate.current_title|default:"—" }}</dd></div>
+        <div><dt>Company</dt><dd>{{ candidate.current_company|default:"—" }}</dd></div>
+        <div><dt>Location</dt><dd>{{ candidate.location_label }}</dd></div>
+        <div><dt>Experience</dt><dd>{{ candidate.years_label }}</dd></div>
+        <div><dt>Salary expectation</dt><dd>{{ candidate.salary_label }}</dd></div>
+        <div><dt>Work authorisation</dt><dd>{{ candidate.get_work_authorization_display }}</dd></div>
+        <div><dt>Notice</dt><dd>{% if candidate.notice_period_days %}{{ candidate.notice_period_days }} days{% else %}—{% endif %}</dd></div>
+        <div><dt>Email</dt><dd>{% if candidate.email %}<a href="mailto:{{ candidate.email }}">{{ candidate.email }}</a>{% else %}—{% endif %}</dd></div>
+        <div><dt>LinkedIn</dt><dd>{% if candidate.linkedin_url %}<a href="{{ candidate.linkedin_url }}" target="_blank" rel="noopener">Profile ↗</a>{% else %}—{% endif %}</dd></div>
+      </dl>
+    </div>
+
+    <div class="panel">
+      <header class="panel-head"><h2>Skills</h2></header>
+      <div class="chip-row">{% for skill in candidate.skills %}<span class="chip">{{ skill }}</span>{% empty %}<span class="muted small">None detected.</span>{% endfor %}</div>
+      {% if candidate.languages %}<p class="group-label mt-4">Languages</p>
+      <div class="chip-row">{% for language in candidate.languages %}<span class="chip">{{ language }}</span>{% endfor %}</div>{% endif %}
+      {% if candidate.domains %}<p class="group-label mt-4">Domains</p>
+      <div class="chip-row">{% for domain in candidate.domains %}<span class="chip">{{ domain }}</span>{% endfor %}</div>{% endif %}
+    </div>
+
+    <div class="panel">
+      <header class="panel-head">
+        <div>
+          <h2>Sources</h2>
+          <p class="muted small">{{ variants|length }} variant{{ variants|length|pluralize }} merged into this person</p>
+        </div>
+      </header>
+      {% for variant in variants %}
+      <details class="variant">
+        <summary><span class="chip">{{ variant.source|default:"Manual" }}</span><span class="muted small">{{ variant.added_at|slice:":10" }}</span></summary>
+        <pre class="variant-text">{{ variant.text }}</pre>
+      </details>
+      {% empty %}
+      <p class="muted small">Original profile only.</p>
+      {% endfor %}
+    </div>
+  </aside>
+</div>
+{% endblock %}

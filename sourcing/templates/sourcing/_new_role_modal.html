@@ -1,0 +1,87 @@
+<div class="modal" id="modal-new-role" hidden>
+  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-panel modal-wide" role="dialog" aria-modal="true" aria-labelledby="new-role-title">
+    <header class="modal-head">
+      <div>
+        <p class="eyebrow">New role</p>
+        <h2 id="new-role-title">Paste the job description</h2>
+      </div>
+      <button class="icon-btn" data-close-modal aria-label="Close">✕</button>
+    </header>
+
+    <form id="new-role-form" class="modal-body form-grid">
+      <div class="field span-2">
+        <label for="nr-title">Role title</label>
+        <input id="nr-title" name="title" required placeholder="Senior Backend Engineer" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="nr-client">Client</label>
+        <input id="nr-client" name="client" placeholder="Nova Pay" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="nr-city">City</label>
+        <input id="nr-city" name="city" placeholder="Dubai" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="nr-country">Country</label>
+        <input id="nr-country" name="country" placeholder="UAE" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="nr-work">Work model</label>
+        <select id="nr-work" name="work_model">
+          <option value="ONSITE">On-site</option>
+          <option value="HYBRID" selected>Hybrid</option>
+          <option value="REMOTE">Remote</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="nr-seniority">Seniority</label>
+        <select id="nr-seniority" name="seniority">
+          <option value="JUNIOR">Junior</option>
+          <option value="MID">Mid</option>
+          <option value="SENIOR" selected>Senior</option>
+          <option value="STAFF">Staff</option>
+          <option value="LEAD">Lead</option>
+          <option value="PRINCIPAL">Principal</option>
+          <option value="HEAD">Head</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="nr-currency">Currency</label>
+        <input id="nr-currency" name="currency" value="AED" maxlength="3" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="nr-min">Band min</label>
+        <input id="nr-min" name="salary_min" inputmode="decimal" placeholder="28000" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="nr-max">Band max</label>
+        <input id="nr-max" name="salary_max" inputmode="decimal" placeholder="38000" autocomplete="off" />
+      </div>
+
+      <div class="field span-2">
+        <label for="nr-jd">Job description</label>
+        <textarea id="nr-jd" name="jd_raw" rows="9" required
+          placeholder="Paste the JD. Orin will read it into weighted must-have and nice-to-have requirements — you can edit every one before it scores anyone."></textarea>
+        <p class="field-hint">Money and years are parsed too. Empty band fields fall back to what the JD says.</p>
+      </div>
+
+      <div class="preview span-2" id="jd-preview" hidden>
+        <div class="preview-head">
+          <span class="eyebrow">Orin read this JD as</span>
+          <span class="muted small" id="preview-summary"></span>
+        </div>
+        <div class="preview-chips" id="preview-chips"></div>
+      </div>
+
+      <p class="form-error span-2" id="new-role-error" hidden></p>
+
+      <footer class="modal-foot span-2">
+        <button type="button" class="btn" id="preview-jd">Parse preview</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-quiet" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="create-role">Create role</button>
+      </footer>
+    </form>
+  </div>
+</div>

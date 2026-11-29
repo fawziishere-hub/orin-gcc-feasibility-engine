@@ -1,4 +1,4 @@
-"""Django settings — 12-factor, Postgres-ready, eager Celery when Redis is absent."""
+"""Django settings — 12-factor, Postgres-ready, no background workers required."""
 from pathlib import Path
 import os
 
@@ -11,7 +11,7 @@ from .db import build_database_config
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-insecure-orin-feasibility-key")
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-insecure-orin-sourcing-key")
 # Anything other than an exact "1" is False. Defaults to debug-on for local work,
 # but debug-OFF whenever we detect Vercel, so a forgotten env var fails safe.
 DEBUG = os.getenv("DJANGO_DEBUG", "0" if os.getenv("VERCEL") else "1") == "1"
@@ -33,9 +33,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    "rest_framework",
-    "strawberry.django",
-    "compliance_engine",
+    "sourcing",
 ]
 
 MIDDLEWARE = [
@@ -65,6 +63,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "sourcing.context.shell",
             ]
         },
     }
@@ -77,7 +76,7 @@ if DATABASE_URL:
 elif os.getenv("VERCEL"):
     raise ImproperlyConfigured(
         "DATABASE_URL is required on Vercel: the filesystem is read-only and per-invocation, "
-        "so the SQLite default would silently lose every simulation. Point it at Neon/Supabase."
+        "so the SQLite default would silently lose every role and candidate. Point it at Neon/Supabase."
     )
 else:
     DATABASES = {
@@ -102,27 +101,18 @@ STORAGES = {
     # Non-manifest: a missing collectstatic must never 500 a request.
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"}
 }
+# The app ships its own CSS/JS under sourcing/static. WhiteNoise can serve them
+# straight from the app finders, so a Vercel deploy needs no collectstatic step.
+WHITENOISE_USE_FINDERS = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-REST_FRAMEWORK = {
-    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-}
-
-# --- Orin / LLM -------------------------------------------------------------
+# --- Orin / optional LLM extraction ----------------------------------------
+# Scoring never calls a model. If a key is set, the extractors may use it to
+# read messy text; every field is still normalised and validated in code.
 DEEPINFRA_API_KEY = os.getenv("DEEPINFRA_API_KEY", "")
 DEEPINFRA_BASE_URL = os.getenv("DEEPINFRA_BASE_URL", "https://api.deepinfra.com/v1/openai")
 DEEPINFRA_MODEL = os.getenv("DEEPINFRA_MODEL", "meta-llama/Meta-Llama-3.1-70B-Instruct")
-LLM_TIMEOUT_SECONDS = int(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
-
-# --- Celery -----------------------------------------------------------------
-# No Redis locally → run tasks inline so the demo works with a single process.
-CELERY_BROKER_URL = os.getenv("REDIS_URL", "")
-REDIS_AVAILABLE = bool(CELERY_BROKER_URL)
-CELERY_TASK_ALWAYS_EAGER = not REDIS_AVAILABLE
-CELERY_TASK_EAGER_PROPAGATES = True
-CELERY_TASK_SERIALIZER = "json"
-CELERY_ACCEPT_CONTENT = ["json"]
-CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", CELERY_BROKER_URL or None)
+LLM_TIMEOUT_SECONDS = int(os.getenv("LLM_TIMEOUT_SECONDS", "20"))
 
 LOGGING = {
     "version": 1,

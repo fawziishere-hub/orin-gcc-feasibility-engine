@@ -65,17 +65,10 @@ except Exception:
     traceback.print_exc()
     sys.exit(1)
 
-try:
-    call_command("seed_gcc_rules", verbosity=0)
-    print("seed: OK")
-except Exception:
-    print("\nseed: FAILED")
-    traceback.print_exc()
-    sys.exit(1)
-
-from compliance_engine.models import CandidateSimulation, CountryComplianceRule  # noqa: E402
+from sourcing.models import Candidate, Match, Role  # noqa: E402
 
 print()
-print(f"rules seeded      : {CountryComplianceRule.objects.count()} (expect 5)")
-print(f"simulations stored: {CandidateSimulation.objects.count()}")
+print(f"roles      : {Role.objects.count()}")
+print(f"candidates : {Candidate.objects.count()}")
+print(f"matches    : {Match.objects.count()}")
 print("\nDone — reload the deployed site.")

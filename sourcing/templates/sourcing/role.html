@@ -1,0 +1,203 @@
+{% extends "sourcing/base.html" %}
+{% block title %}{{ role.title }} · Orin{% endblock %}
+
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="{% url 'roles' %}">Roles</a><span aria-hidden="true">/</span><span>{{ role.title }}</span>
+</nav>
+
+<div class="role-head">
+  <div class="min-w-0">
+    <p class="eyebrow">{{ role.client|default:"No client" }} <span class="dot-sep">·</span> {{ role.get_status_display }}</p>
+    <h1>{{ role.title }}</h1>
+    <div class="chip-row">
+      <span class="chip">{{ role.location_label }}</span>
+      <span class="chip">{{ role.get_work_model_display }}</span>
+      <span class="chip">{{ role.get_seniority_display }}</span>
+      <span class="chip">{{ role.salary_label }}</span>
+      <span class="chip">{{ role.employment_type }}</span>
+    </div>
+  </div>
+  <div class="page-actions">
+    <button class="btn" id="rescore-role" data-role-id="{{ role.id }}">Re-score</button>
+    <button class="btn btn-primary" data-open-modal="modal-add-candidates">+ Add candidates</button>
+  </div>
+</div>
+
+{% if role.summary %}
+<p class="role-summary">{{ role.summary }}</p>
+{% endif %}
+
+<div class="stat-strip">
+  <div class="stat"><b>{{ stats.candidates }}</b><span>candidates ranked</span></div>
+  <div class="stat"><b>{{ stats.strong }}</b><span>strong or promising</span></div>
+  <div class="stat"><b>{{ stats.average_score }}</b><span>average match</span></div>
+  <div class="stat {% if stats.blocked %}is-warn{% endif %}"><b>{{ stats.blocked }}</b><span>must-have blockers</span></div>
+  <div class="stat"><b>{{ stats.shortlisted }}</b><span>shortlisted</span></div>
+</div>
+
+<div class="role-layout">
+  <aside class="panel req-panel">
+    <header class="panel-head">
+      <div>
+        <h2>Requirements</h2>
+        <p class="muted small">{{ must|length }} must-have · {{ nice|length }} nice-to-have</p>
+      </div>
+    </header>
+
+    <div class="req-group">
+      <p class="group-label">Must-have</p>
+      {% for req in must %}
+      <div class="req-row" data-req="{{ req.id }}">
+        <span class="req-dot kind-{{ req.kind|lower }}" title="{{ req.get_kind_display }}"></span>
+        <div class="req-main">
+          <div class="req-label">{{ req.label }}</div>
+          {% if req.detail %}<div class="req-detail">{{ req.detail }}</div>{% endif %}
+        </div>
+        <div class="req-controls">
+          <button type="button" class="micro" data-weight="-1" aria-label="Lower weight">−</button>
+          <span class="weight-badge" title="Weight 1–5">{{ req.weight }}</span>
+          <button type="button" class="micro" data-weight="1" aria-label="Raise weight">+</button>
+          <button type="button" class="micro must-toggle on" data-must="1" title="Make nice-to-have">must</button>
+        </div>
+      </div>
+      {% empty %}
+      <p class="muted small">No must-haves yet — add one below.</p>
+      {% endfor %}
+    </div>
+
+    <div class="req-group">
+      <p class="group-label">Nice to have</p>
+      {% for req in nice %}
+      <div class="req-row" data-req="{{ req.id }}">
+        <span class="req-dot kind-{{ req.kind|lower }}" title="{{ req.get_kind_display }}"></span>
+        <div class="req-main">
+          <div class="req-label">{{ req.label }}</div>
+          {% if req.detail %}<div class="req-detail">{{ req.detail }}</div>{% endif %}
+        </div>
+        <div class="req-controls">
+          <button type="button" class="micro" data-weight="-1" aria-label="Lower weight">−</button>
+          <span class="weight-badge" title="Weight 1–5">{{ req.weight }}</span>
+          <button type="button" class="micro" data-weight="1" aria-label="Raise weight">+</button>
+          <button type="button" class="micro must-toggle" data-must="1" title="Make must-have">nice</button>
+        </div>
+      </div>
+      {% empty %}
+      <p class="muted small">Nothing secondary yet.</p>
+      {% endfor %}
+    </div>
+
+    <details class="req-add">
+      <summary>+ Add a requirement</summary>
+      <form id="add-requirement-form" data-role-id="{{ role.id }}">
+        <input name="label" placeholder="e.g. Arabic, Payments domain" required autocomplete="off" />
+        <div class="req-add-row">
+          <select name="kind">
+            <option value="SKILL">Skill</option>
+            <option value="LANGUAGE">Language</option>
+            <option value="DOMAIN">Domain</option>
+            <option value="OTHER">Other</option>
+          </select>
+          <label class="check"><input type="checkbox" name="is_must_have" /> must-have</label>
+        </div>
+        <button class="btn btn-sm" type="submit">Add &amp; re-score</button>
+      </form>
+    </details>
+
+    <p class="req-foot">Every score below is recomputed in code from these weights. Drag a weight and watch the order change.</p>
+  </aside>
+
+  <section class="shortlist">
+    <div class="list-head">
+      <div>
+        <h2>Ranked candidates</h2>
+        <p class="muted small">{{ rows|length }} in play · highest score first · must-have misses cap a score at 65</p>
+      </div>
+    </div>
+
+    {% for row in rows %}
+    <article class="cand-row {% if row.match.stage == 'SHORTLISTED' %}is-shortlisted{% endif %}"
+             data-match="{{ row.match.id }}">
+      <div class="cand-rank">{{ row.rank }}</div>
+      <div class="avatar av-{{ row.candidate.avatar_tone }}">{{ row.candidate.initials }}</div>
+
+      <div class="cand-main">
+        <div class="cand-title-row">
+          <a class="cand-name" href="{% url 'role_candidate' role.id row.candidate.id %}">{{ row.candidate.full_name }}</a>
+          {% if row.match.stage == 'SHORTLISTED' %}<span class="pill pill-open">Shortlisted</span>{% endif %}
+        </div>
+        <p class="cand-sub">{{ row.candidate.headline|default:"—" }}</p>
+        <div class="chip-row compact">
+          <span class="chip">{{ row.candidate.location_label }}</span>
+          <span class="chip">{{ row.candidate.years_label }}</span>
+          <span class="chip chip-auth auth-{{ row.candidate.work_authorization|lower }}">{{ row.candidate.get_work_authorization_display }}</span>
+        </div>
+        <div class="reason-row">
+          {% for item in row.met %}<span class="reason ok">✓ {{ item.label }}</span>{% endfor %}
+          {% if row.gap %}
+          <span class="reason {% if row.gap.is_must_have and row.gap.status == 'MISS' %}bad{% else %}warn{% endif %}">
+            {% if row.gap.status == 'MISS' %}✗{% else %}?{% endif %} {{ row.gap.label }}
+          </span>
+          {% endif %}
+          {% for blocker in row.blockers %}<span class="reason bad">Blocked: {{ blocker }}</span>{% endfor %}
+        </div>
+      </div>
+
+      <div class="cand-score">
+        <div class="score-num verdict-text-{{ row.match.verdict|lower }}">{{ row.match.score }}</div>
+        <div class="score-bar"><i class="verdict-bg-{{ row.match.verdict|lower }}" style="--score: {{ row.match.score }}%"></i></div>
+        <span class="verdict verdict-{{ row.match.verdict|lower }}">{{ row.match.get_verdict_display }}</span>
+      </div>
+
+      <div class="cand-actions">
+        <a class="icon-btn" href="{% url 'role_candidate' role.id row.candidate.id %}" title="Open evidence">→</a>
+        <button type="button" class="icon-btn stage-btn {% if row.match.stage == 'SHORTLISTED' %}is-on{% endif %}"
+                data-stage="SHORTLISTED" title="{% if row.match.stage == 'SHORTLISTED' %}Remove from shortlist{% else %}Shortlist{% endif %}">★</button>
+        <button type="button" class="icon-btn stage-btn danger" data-stage="DISMISSED" title="Dismiss">✕</button>
+      </div>
+    </article>
+    {% empty %}
+    <div class="empty-inline">
+      <p>No candidates have been scored for this role yet.</p>
+      <button class="btn btn-primary" data-open-modal="modal-add-candidates">+ Add the first candidate</button>
+    </div>
+    {% endfor %}
+
+    {% if weak_rows %}
+    <details class="low-signal">
+      <summary>Low-signal matches ({{ weak_rows|length }}) — scored, but well below the bar</summary>
+      {% for row in weak_rows %}
+      <div class="mini-cand">
+        <a href="{% url 'role_candidate' role.id row.candidate.id %}">{{ row.candidate.full_name }}</a>
+        <span class="muted small">{{ row.candidate.headline|default:"" }}</span>
+        <span class="mini-verdict verdict-{{ row.match.verdict|lower }}">{{ row.match.score }}</span>
+      </div>
+      {% endfor %}
+    </details>
+    {% endif %}
+
+    {% if dismissed %}
+    <details class="low-signal">
+      <summary>Dismissed ({{ dismissed|length }})</summary>
+      {% for row in dismissed %}
+      <div class="mini-cand">
+        <a href="{% url 'role_candidate' role.id row.candidate.id %}">{{ row.candidate.full_name }}</a>
+        <span class="muted small">{{ row.candidate.headline|default:"" }}</span>
+        <button class="btn btn-sm" data-match="{{ row.match.id }}" data-stage="RANKED">Restore</button>
+      </div>
+      {% endfor %}
+    </details>
+    {% endif %}
+  </section>
+</div>
+
+{% include "sourcing/_add_candidates_modal.html" with add_role=role %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll('[data-open-modal="modal-add-candidates"]').forEach(function (el) {
+    el.addEventListener('click', function () { window.Orin.openModal('modal-add-candidates'); });
+  });
+</script>
+{% endblock %}

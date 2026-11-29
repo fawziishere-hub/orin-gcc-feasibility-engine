@@ -1,7 +1,7 @@
 """Vercel serverless entrypoint — exposes the Django WSGI app.
 
 Vercel routes every request here (see vercel.json). The project root is added to
-sys.path so `orin_config` and `compliance_engine` import normally.
+sys.path so `orin_config` and `sourcing` import normally.
 """
 import os
 import sys
