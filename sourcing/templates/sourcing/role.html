@@ -19,6 +19,7 @@
     </div>
   </div>
   <div class="page-actions">
+    <a class="btn" href="{% url 'brief' role.id %}" target="_blank" rel="noopener">Shortlist brief</a>
     <button class="btn" id="rescore-role" data-role-id="{{ role.id }}">Re-score</button>
     <button class="btn btn-primary" data-open-modal="modal-add-candidates">+ Add candidates</button>
   </div>
@@ -29,11 +30,11 @@
 {% endif %}
 
 <div class="stat-strip">
-  <div class="stat"><b>{{ stats.candidates }}</b><span>candidates ranked</span></div>
-  <div class="stat"><b>{{ stats.strong }}</b><span>strong or promising</span></div>
-  <div class="stat"><b>{{ stats.average_score }}</b><span>average match</span></div>
-  <div class="stat {% if stats.blocked %}is-warn{% endif %}"><b>{{ stats.blocked }}</b><span>must-have blockers</span></div>
-  <div class="stat"><b>{{ stats.shortlisted }}</b><span>shortlisted</span></div>
+  <div class="stat"><b data-stat="candidates">{{ stats.candidates }}</b><span>candidates ranked</span></div>
+  <div class="stat"><b data-stat="strong">{{ stats.strong }}</b><span>strong or promising</span></div>
+  <div class="stat"><b data-stat="average_score">{{ stats.average_score }}</b><span>average match</span></div>
+  <div class="stat {% if stats.blocked %}is-warn{% endif %}"><b data-stat="blocked">{{ stats.blocked }}</b><span>must-have blockers</span></div>
+  <div class="stat"><b data-stat="shortlisted">{{ stats.shortlisted }}</b><span>shortlisted</span></div>
 </div>
 
 <div class="role-layout">
@@ -111,14 +112,22 @@
     <div class="list-head">
       <div>
         <h2>Ranked candidates</h2>
-        <p class="muted small">{{ rows|length }} in play · highest score first · must-have misses cap a score at 65</p>
+        <p class="muted small">{{ rows|length }} in play · highest score first · tick two to four people to compare · must-have misses cap a score at 65</p>
       </div>
     </div>
 
+    <div class="cand-list" data-cand-list>
     {% for row in rows %}
     <article class="cand-row {% if row.match.stage == 'SHORTLISTED' %}is-shortlisted{% endif %}"
              data-match="{{ row.match.id }}">
-      <div class="cand-rank">{{ row.rank }}</div>
+      <div class="cand-rank">
+        <span class="rank-num">{{ row.rank }}</span>
+        <label class="pick" title="Pick for comparison">
+          <input type="checkbox" data-pick="{{ row.candidate.id }}"
+                 aria-label="Pick {{ row.candidate.full_name }} for comparison" />
+          <span class="pick-box" aria-hidden="true"></span>
+        </label>
+      </div>
       <div class="avatar av-{{ row.candidate.avatar_tone }}">{{ row.candidate.initials }}</div>
 
       <div class="cand-main">
@@ -162,6 +171,7 @@
       <button class="btn btn-primary" data-open-modal="modal-add-candidates">+ Add the first candidate</button>
     </div>
     {% endfor %}
+    </div>
 
     {% if weak_rows %}
     <details class="low-signal">
@@ -189,6 +199,11 @@
     </details>
     {% endif %}
   </section>
+</div>
+
+<div class="compare-bar" data-compare-bar data-role-id="{{ role.id }}" aria-live="polite">
+  <span class="compare-count"><b data-compare-count>0</b> picked</span>
+  <a class="btn btn-primary btn-sm is-disabled" data-compare-go href="#">Compare side by side →</a>
 </div>
 
 {% include "sourcing/_add_candidates_modal.html" with add_role=role %}

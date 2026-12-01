@@ -88,6 +88,147 @@
     return () => { button.disabled = false; button.textContent = original; };
   }
 
+  const reduceMotion = () =>
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function tweenNumber(el, from, to) {
+    if (!el) return;
+    if (el._tween) cancelAnimationFrame(el._tween);
+    if (reduceMotion()) { el.textContent = to; return; }
+    const decimals = (String(to).split(".")[1] || "").length;
+    const duration = 620;
+    const started = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - started) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const value = from + (to - from) * eased;
+      el.textContent = decimals ? value.toFixed(decimals) : Math.round(value);
+      el._tween = t < 1 ? requestAnimationFrame(step) : null;
+    };
+    el._tween = requestAnimationFrame(step);
+  }
+
+  function updateStats(stats) {
+    if (!stats) return;
+    Object.keys(stats).forEach((key) => {
+      const el = document.querySelector('[data-stat="' + key + '"]');
+      if (!el) return;
+      const from = parseFloat(el.textContent) || 0;
+      const to = Number(stats[key]) || 0;
+      if (from === to) return;
+      tweenNumber(el, from, to);
+      el.classList.remove("is-changed");
+      void el.offsetWidth;
+      el.classList.add("is-changed");
+      setTimeout(() => el.classList.remove("is-changed"), 760);
+    });
+  }
+
+  function reasonChip(kind, text) {
+    const span = document.createElement("span");
+    span.className = "reason " + kind;
+    span.textContent = text;
+    return span;
+  }
+
+  function updateRowFromRanking(el, item) {
+    const verdict = String(item.verdict || "").toLowerCase();
+
+    const rank = el.querySelector(".rank-num");
+    if (rank) rank.textContent = item.rank;
+
+    const scoreNum = el.querySelector(".score-num");
+    if (scoreNum) {
+      scoreNum.className = "score-num verdict-text-" + verdict;
+      tweenNumber(scoreNum, parseFloat(scoreNum.textContent) || 0, item.score);
+    }
+
+    const bar = el.querySelector(".score-bar i");
+    if (bar) {
+      bar.className = "verdict-bg-" + verdict;
+      bar.style.setProperty("--score", item.score + "%");
+    }
+
+    const verdictEl = el.querySelector(".cand-score .verdict");
+    if (verdictEl) {
+      verdictEl.className = "verdict verdict-" + verdict;
+      verdictEl.textContent = item.verdict_label;
+    }
+
+    el.classList.toggle("is-shortlisted", item.stage === "SHORTLISTED");
+
+    const titleRow = el.querySelector(".cand-title-row");
+    if (titleRow) {
+      const pill = titleRow.querySelector(".pill");
+      if (item.stage === "SHORTLISTED" && !pill) {
+        const created = document.createElement("span");
+        created.className = "pill pill-open";
+        created.textContent = "Shortlisted";
+        titleRow.appendChild(created);
+      } else if (item.stage !== "SHORTLISTED" && pill) {
+        pill.remove();
+      }
+    }
+
+    const reasonRow = el.querySelector(".reason-row");
+    if (!reasonRow) return;
+    reasonRow.textContent = "";
+    (item.met || []).forEach((label) => {
+      reasonRow.appendChild(reasonChip("ok", "✓ " + label));
+    });
+    if (item.gap) {
+      const isBlocker = item.gap.is_must_have && item.gap.status === "MISS";
+      const mark = item.gap.status === "MISS" ? "✗" : "?";
+      reasonRow.appendChild(reasonChip(isBlocker ? "bad" : "warn", mark + " " + item.gap.label));
+    }
+    (item.blockers || []).forEach((label) => {
+      reasonRow.appendChild(reasonChip("bad", "Blocked: " + label));
+    });
+  }
+
+  function applyRanking(result) {
+    const list = document.querySelector("[data-cand-list]");
+    if (!list || !result || !result.ranking) return;
+
+    const byId = new Map();
+    list.querySelectorAll(".cand-row[data-match]").forEach((el) => {
+      byId.set(el.dataset.match, el);
+    });
+
+    const ordered = [];
+    result.ranking.forEach((item) => {
+      const el = byId.get(String(item.match_id));
+      if (!el) return;
+      updateRowFromRanking(el, item);
+      ordered.push(el);
+    });
+    if (!ordered.length) return;
+
+    const first = new Map();
+    if (!reduceMotion()) {
+      ordered.forEach((el) => first.set(el, el.getBoundingClientRect().top));
+    }
+
+    ordered.forEach((el) => list.appendChild(el));
+
+    if (!reduceMotion()) {
+      ordered.forEach((el) => {
+        const delta = first.get(el) - el.getBoundingClientRect().top;
+        if (!delta) return;
+        el.animate(
+          [{ transform: "translateY(" + delta + "px)" }, { transform: "none" }],
+          { duration: 460, easing: "cubic-bezier(.2,.7,.3,1)" }
+        );
+        el.classList.remove("is-moved");
+        void el.offsetWidth;
+        el.classList.add("is-moved");
+      });
+    }
+
+    list.classList.add("is-live");
+    updateStats(result.stats);
+  }
+
   // --- new role ------------------------------------------------------------
   const newRoleForm = $("#new-role-form");
   if (newRoleForm) {
@@ -181,13 +322,7 @@
     });
   }
 
-  // --- requirement weight / must-have edits --------------------------------
-  let reloadTimer = null;
-  const scheduleReload = () => {
-    clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(() => window.location.reload(), 550);
-  };
-
+  // --- requirement weight / must-have edits (live re-rank, no reload) --------
   document.addEventListener("click", async (event) => {
     const weight = event.target.closest("[data-weight]");
     if (weight) {
@@ -198,11 +333,11 @@
       if (next === current) return;
       badge.textContent = next;
       try {
-        await api("/api/requirements/" + row.dataset.req, {
+        const result = await api("/api/requirements/" + row.dataset.req, {
           method: "PATCH",
           body: { weight: next },
         });
-        scheduleReload();
+        applyRanking(result);
       } catch (error) {
         toast(error.message, "bad");
         badge.textContent = current;
@@ -217,11 +352,11 @@
       must.classList.toggle("on", makeMust);
       must.textContent = makeMust ? "must" : "nice";
       try {
-        await api("/api/requirements/" + row.dataset.req, {
+        const result = await api("/api/requirements/" + row.dataset.req, {
           method: "PATCH",
           body: { is_must_have: makeMust },
         });
-        scheduleReload();
+        applyRanking(result);
       } catch (error) {
         toast(error.message, "bad");
         must.classList.toggle("on", !makeMust);
@@ -282,4 +417,39 @@
       }
     });
   }
+
+  // --- comparison picker ----------------------------------------------------
+  const picks = $$("[data-pick]");
+  const compareBar = $("[data-compare-bar]");
+  if (picks.length && compareBar) {
+    const countEl = compareBar.querySelector("[data-compare-count]");
+    const goEl = compareBar.querySelector("[data-compare-go]");
+    const limit = 4;
+    const refresh = () => {
+      const picked = picks.filter((box) => box.checked).map((box) => box.dataset.pick);
+      picks.forEach((box) => {
+        box.disabled = picked.length >= limit && !box.checked;
+        const row = box.closest(".cand-row");
+        if (row) row.classList.toggle("is-picked", box.checked);
+      });
+      if (countEl) countEl.textContent = picked.length;
+      if (goEl) {
+        goEl.href =
+          "/roles/" + compareBar.dataset.roleId + "/compare/?candidates=" + picked.join(",");
+        goEl.classList.toggle("is-disabled", picked.length < 2);
+      }
+      compareBar.classList.toggle("is-visible", picked.length > 0);
+    };
+    document.addEventListener("change", (event) => {
+      if (event.target.matches("[data-pick]")) refresh();
+    });
+    refresh();
+  }
+
+  // --- count-up on load (insights + any [data-count]) -----------------------
+  $$("[data-count]").forEach((el) => {
+    const target = parseFloat(el.dataset.count);
+    if (Number.isNaN(target)) return;
+    tweenNumber(el, 0, target);
+  });
 })();

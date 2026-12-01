@@ -24,6 +24,8 @@
          class="nav-link {% if request.resolver_match.url_name == 'pool' or request.resolver_match.url_name == 'candidate' %}is-active{% endif %}">
         Talent pool <span class="nav-count">{{ pool_count }}</span>
       </a>
+      <a href="{% url 'insights' %}"
+         class="nav-link {% if request.resolver_match.url_name == 'insights' %}is-active{% endif %}">Insights</a>
     </nav>
 
     <div class="topbar-right">

@@ -1,0 +1,132 @@
+{% extends "sourcing/base.html" %}
+{% block title %}Insights · Orin{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Supply side</p>
+    <h1>Pool insights</h1>
+    <p class="lede">
+      What the talent pool can actually cover, and where it runs thin. Every figure is
+      computed with the same evaluators that rank a candidate, so an insight always agrees
+      with a score on a role page.
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="{% url 'pool' %}">Open the pool</a>
+  </div>
+</div>
+
+<div class="stat-strip">
+  <div class="stat"><b data-count="{{ overview.total }}">0</b><span>people in the pool</span></div>
+  <div class="stat"><b data-count="{{ overview.open_roles }}">0</b><span>open roles</span></div>
+  <div class="stat"><b data-count="{{ overview.median_years|default:0 }}">0</b><span>median years</span></div>
+  <div class="stat"><b data-count="{{ overview.relocate_pct }}">0</b><span>% open to relocation</span></div>
+  <div class="stat {% if overview.sponsors %}is-warn{% endif %}"><b data-count="{{ overview.sponsors }}">0</b><span>need sponsorship</span></div>
+</div>
+
+<div class="insight-grid">
+  <section class="panel">
+    <header class="panel-head">
+      <div>
+        <h2>Skill supply</h2>
+        <p class="muted small">How many people list each skill</p>
+      </div>
+      <span class="chip">{{ skills|length }} tracked</span>
+    </header>
+    <div class="bar-list">
+      {% for skill in skills %}
+      <div class="bar-row">
+        <span class="bar-label">{{ skill.label }}</span>
+        <span class="bar-track"><i style="--w: {{ skill.pct }}%"></i></span>
+        <span class="bar-num">{{ skill.count }}</span>
+      </div>
+      {% empty %}
+      <p class="muted small">No skills parsed yet.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <header class="panel-head">
+      <div>
+        <h2>Mobility &amp; authorisation</h2>
+        <p class="muted small">Who can start without a visa fight</p>
+      </div>
+    </header>
+    <div class="bar-list">
+      {% for visa in visas %}
+      <div class="bar-row">
+        <span class="bar-label">{{ visa.label }}</span>
+        <span class="bar-track {{ visa.tone }}"><i style="--w: {{ visa.pct }}%"></i></span>
+        <span class="bar-num">{{ visa.count }}</span>
+      </div>
+      {% endfor %}
+    </div>
+
+    <p class="group-label mt-4">Languages</p>
+    <div class="bar-list">
+      {% for language in languages %}
+      <div class="bar-row">
+        <span class="bar-label">{{ language.label }}</span>
+        <span class="bar-track tone-violet"><i style="--w: {{ language.pct }}%"></i></span>
+        <span class="bar-num">{{ language.count }}</span>
+      </div>
+      {% empty %}
+      <p class="muted small">No languages parsed yet.</p>
+      {% endfor %}
+    </div>
+
+    {% if overview.countries %}
+    <p class="group-label mt-4">Where people are</p>
+    <div class="chip-row country-row">
+      {% for name, count in overview.countries %}
+      <span class="chip">{{ name }} · {{ count }}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel coverage-panel">
+  <header class="panel-head">
+    <div>
+      <h2>Where the pool is thin</h2>
+      <p class="muted small">Must-have requirements per open role, ordered by how few people in the pool can meet them</p>
+    </div>
+  </header>
+
+  {% for card in coverage %}
+  <div class="cov-role">
+    <div class="cov-head">
+      <div class="min-w-0">
+        <h3><a href="{% url 'role' card.role.id %}">{{ card.role.title }}</a></h3>
+        <span class="muted small">{{ card.role.client|default:"No client" }} · {{ card.must_count }} must-have{{ card.must_count|pluralize }}</span>
+      </div>
+      <span class="cov-supply {% if card.supply >= 60 %}is-ok{% elif card.supply >= 30 %}is-warn{% else %}is-bad{% endif %}">{{ card.supply }}% supply</span>
+    </div>
+    <div class="bar-list">
+      {% for row in card.rows %}
+      <div class="bar-row">
+        <span class="bar-label">{{ row.label }}</span>
+        <span class="bar-track {% if row.none %}bad{% elif row.thin %}warn{% endif %}"><i style="--w: {{ row.met_pct }}%"></i></span>
+        <span class="bar-num">{{ row.met }}/{{ overview.total }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% if card.thin %}
+    <p class="thin-note">
+      ⚠ Thin:
+      {% for row in card.thin %}{{ row.label }}{% if not forloop.last %}, {% endif %}{% endfor %}
+      — at most one person in the pool meets this.
+    </p>
+    {% endif %}
+  </div>
+  {% empty %}
+  <div class="empty-inline">
+    <p>No open roles with must-have requirements yet.</p>
+    <a class="btn btn-primary" href="{% url 'roles' %}">Open a role</a>
+  </div>
+  {% endfor %}
+</section>
+{% endblock %}

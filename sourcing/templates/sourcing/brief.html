@@ -1,0 +1,91 @@
+{% extends "sourcing/base.html" %}
+{% block title %}Shortlist brief · {{ role.title }} · Orin{% endblock %}
+
+{% block content %}
+<div class="brief-actions no-print">
+  <a class="btn" href="{% url 'role' role.id %}">← Back to role</a>
+  <div class="page-actions">
+    <a class="btn" href="{% url 'compare' role.id %}{% if entries %}?candidates={% for entry in entries %}{{ entry.candidate.id }}{% if not forloop.last %},{% endif %}{% endfor %}{% endif %}">Compare these</a>
+    <button class="btn btn-primary" onclick="window.print()">Print / Save PDF</button>
+  </div>
+</div>
+
+<article class="brief">
+  <header class="brief-head">
+    <div class="brief-brand">Orin <span>shortlist brief</span></div>
+    <h1>{{ role.title }}</h1>
+    <p class="brief-meta">
+      {{ role.client|default:"No client" }} · {{ role.location_label }} ·
+      {{ role.get_work_model_display }} · {{ role.get_seniority_display }} · {{ role.employment_type }}
+    </p>
+    <p class="brief-meta">{{ role.salary_label }} · {{ stats.candidates }} ranked · {{ stats.average_score }} average match</p>
+    <p class="brief-date">Prepared {{ generated|date:"j M Y, H:i" }} · scores computed deterministically from {{ role.requirements.count }} weighted requirements</p>
+  </header>
+
+  <p class="brief-intro">
+    {% if from_shortlist %}
+      The {{ entries|length }} candidate{{ entries|length|pluralize }} below {{ entries|length|pluralize:"was,were" }} marked shortlisted for this role.
+    {% else %}
+      No one has been shortlisted yet — this brief shows the {{ entries|length }} strongest match{{ entries|length|pluralize }} on the role.
+    {% endif %}
+    Each name carries the evidence behind its score, so every recommendation can be defended line by line.
+  </p>
+
+  {% for entry in entries %}
+  <section class="brief-cand">
+    <div class="brief-cand-head">
+      <div class="avatar av-{{ entry.candidate.avatar_tone }}">{{ entry.candidate.initials }}</div>
+      <div class="min-w-0">
+        <h2>{{ entry.candidate.full_name }}</h2>
+        <p class="muted">{{ entry.candidate.headline|default:entry.candidate.current_title|default:"—" }}</p>
+      </div>
+      <div class="brief-score verdict-text-{{ entry.match.verdict|lower }}">
+        {{ entry.match.score }}<span>{{ entry.match.get_verdict_display }}</span>
+      </div>
+    </div>
+
+    <dl class="brief-facts">
+      <div><dt>Location</dt><dd>{{ entry.candidate.location_label }}</dd></div>
+      <div><dt>Experience</dt><dd>{{ entry.candidate.years_label }}</dd></div>
+      <div><dt>Salary expectation</dt><dd>{{ entry.candidate.salary_label }}</dd></div>
+      <div><dt>Authorisation</dt><dd>{{ entry.candidate.get_work_authorization_display }}</dd></div>
+      <div><dt>Notice</dt><dd>{% if entry.candidate.notice_period_days %}{{ entry.candidate.notice_period_days }} days{% else %}—{% endif %}</dd></div>
+      <div><dt>Contact</dt><dd>{% if entry.candidate.email %}{{ entry.candidate.email }}{% elif entry.candidate.linkedin_url %}LinkedIn profile{% else %}—{% endif %}</dd></div>
+    </dl>
+
+    {% if entry.met %}
+    <div class="brief-block">
+      <p class="group-label">Why they fit</p>
+      <ul class="brief-list">
+        {% for item in entry.met %}
+        <li><b>{{ item.label }}</b> — {{ item.evidence }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if entry.gaps %}
+    <div class="brief-block">
+      <p class="group-label">To verify</p>
+      <ul class="brief-list">
+        {% for item in entry.gaps %}
+        <li><b>{{ item.label }}</b> — {{ item.evidence }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if entry.blockers %}
+    <p class="brief-blocker">Must-have blocker: {{ entry.blockers|join:", " }} — score capped until resolved.</p>
+    {% endif %}
+  </section>
+  {% empty %}
+  <p class="brief-empty">No scored candidates yet. Add profiles to the role first.</p>
+  {% endfor %}
+
+  <footer class="brief-foot">
+    <p>Orin ranks candidates by a deterministic engine: each requirement earns credit (met 1.0 · partial 0.5 · unknown 0.25 · miss 0) against its weight, must-haves count double, and a missed must-have caps the score at 65.</p>
+    <p>{{ stats.strong }} strong or promising · {{ stats.blocked }} with must-have blockers · {{ stats.shortlisted }} shortlisted.</p>
+  </footer>
+</article>
+{% endblock %}

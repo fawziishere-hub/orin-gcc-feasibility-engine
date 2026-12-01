@@ -19,16 +19,30 @@ def populated(db_role):
     return db_role, match
 
 
+SECOND_PROFILE = """Name: Layla Mansour
+QA Automation Engineer at NileSoft, Cairo, Egypt. 4 years.
+Skills: Playwright, Cypress, JavaScript
+Open to relocation, needs sponsorship. Arabic and English."""
+
+
 def test_pages_render(db_role):
     ingest.ingest_profiles(PROFILE, source="LinkedIn", role=db_role)
-    match = Match.objects.get(role=db_role)
+    ingest.ingest_profiles(SECOND_PROFILE, source="Referral", role=db_role)
+    candidate_ids = list(
+        Match.objects.filter(role=db_role).values_list("candidate_id", flat=True)
+    )
+    assert len(candidate_ids) == 2
+    pair = ",".join(str(cid) for cid in candidate_ids)
     client = Client()
     for url in [
         "/",
         "/pool/",
+        "/insights/",
         f"/roles/{db_role.id}/",
-        f"/roles/{db_role.id}/candidates/{match.candidate_id}/",
-        f"/candidates/{match.candidate_id}/",
+        f"/roles/{db_role.id}/brief/",
+        f"/roles/{db_role.id}/compare/?candidates={pair}",
+        f"/roles/{db_role.id}/candidates/{candidate_ids[0]}/",
+        f"/candidates/{candidate_ids[0]}/",
         "/health",
     ]:
         response = client.get(url)
@@ -99,6 +113,9 @@ def test_requirement_patch_rescores(populated):
     requirement.refresh_from_db()
     assert requirement.weight == 5 and requirement.is_must_have is True
     assert Match.objects.filter(role=role).count() == 1
+    body = response.json()
+    assert "ranking" in body and "stats" in body
+    assert body["ranking"][0]["match_id"] == match.id
 
 
 def test_add_and_delete_requirement(populated):

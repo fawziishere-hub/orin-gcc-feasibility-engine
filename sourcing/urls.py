@@ -10,8 +10,11 @@ urlpatterns = [
         views.candidate_detail,
         name="role_candidate",
     ),
+    path("roles/<int:role_id>/compare/", views.compare, name="compare"),
+    path("roles/<int:role_id>/brief/", views.brief, name="brief"),
     path("candidates/<int:candidate_id>/", views.candidate_detail, name="candidate"),
     path("pool/", views.pool, name="pool"),
+    path("insights/", views.insights, name="insights"),
     path("health", views.health, name="health"),
     # JSON API
     path("api/preview-jd", views.api_preview_jd, name="api_preview_jd"),

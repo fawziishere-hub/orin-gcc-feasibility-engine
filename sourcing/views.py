@@ -8,6 +8,7 @@ from django.conf import settings
 from django.db import connection
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .models import (
@@ -18,6 +19,9 @@ from .models import (
     Role,
 )
 from .services import ingest, scoring
+from .services import insights as insight_service
+
+MAX_COMPARE = 4
 
 
 def _json_body(request) -> dict:
@@ -48,6 +52,46 @@ def _row(match: Match, rank: int) -> dict:
         "blockers": (match.breakdown or {}).get("blockers", []),
         "counts": (match.breakdown or {}).get("counts", {}),
     }
+
+
+def _serialize_row(row: dict) -> dict:
+    """The JSON shape the live re-rank needs to repaint a row in place."""
+    match = row["match"]
+    gap = row["gap"]
+    return {
+        "match_id": match.id,
+        "candidate_id": match.candidate_id,
+        "rank": row["rank"],
+        "score": match.score,
+        "verdict": match.verdict,
+        "verdict_label": match.get_verdict_display(),
+        "stage": match.stage,
+        "met": [item["label"] for item in row["met"]],
+        "gap": (
+            {
+                "label": gap["label"],
+                "status": gap["status"],
+                "is_must_have": gap["is_must_have"],
+            }
+            if gap
+            else None
+        ),
+        "blockers": row["blockers"],
+    }
+
+
+def _ranking_payload(role: Role) -> list[dict]:
+    """The ranked, visible shortlist for a role, safe to send over the wire."""
+    matches = sorted(
+        list(role.matches.select_related("candidate")), key=scoring.sort_key
+    )
+    active = [m for m in matches if m.stage != MatchStage.DISMISSED]
+    rows = [_row(m, i + 1) for i, m in enumerate(active)]
+    return [
+        _serialize_row(row)
+        for row in rows
+        if row["match"].score >= 30 or row["match"].stage == MatchStage.SHORTLISTED
+    ]
 
 
 @require_GET
@@ -318,6 +362,8 @@ def api_update_requirement(request, requirement_id: int):
             "requirement_id": requirement.id,
             "weight": requirement.weight,
             "is_must_have": requirement.is_must_have,
+            "ranking": _ranking_payload(requirement.role),
+            "stats": ingest.role_stats(requirement.role),
         }
     )
 
@@ -369,3 +415,132 @@ def api_role_preview(request, role_id: int):
     """Lightweight status for the polling UI after long rescoring."""
     role = get_object_or_404(Role, pk=role_id)
     return JsonResponse({"stats": ingest.role_stats(role)})
+
+
+# --- recruiter views ------------------------------------------------------
+
+
+@require_GET
+def compare(request, role_id: int):
+    """The same requirements read across several people, side by side."""
+    role = get_object_or_404(Role, pk=role_id)
+
+    ids: list[int] = []
+    for part in (request.GET.get("candidates") or "").split(","):
+        part = part.strip()
+        if part.isdigit() and int(part) not in ids:
+            ids.append(int(part))
+    ids = ids[:MAX_COMPARE]
+
+    matches = {
+        match.candidate_id: match
+        for match in role.matches.select_related("candidate").filter(
+            candidate_id__in=ids
+        )
+    }
+    columns = []
+    for candidate_id in ids:
+        match = matches.get(candidate_id)
+        if not match:
+            continue
+        items = {
+            item["requirement_id"]: item
+            for item in (match.breakdown or {}).get("items", [])
+        }
+        columns.append(
+            {
+                "match": match,
+                "candidate": match.candidate,
+                "items": items,
+                "leads": 0,
+            }
+        )
+
+    matrix = []
+    for requirement in role.requirements.all():
+        items = [column["items"].get(requirement.id) for column in columns]
+        ranks = [
+            scoring.STATUS_RANK.get(item["status"], -1) if item else -1
+            for item in items
+        ]
+        best = max(ranks) if ranks else -1
+        all_tied = ranks and all(rank == best for rank in ranks)
+        cells = []
+        for item, rank in zip(items, ranks):
+            lead = bool(
+                item and len(columns) > 1 and not all_tied and rank == best
+            )
+            cells.append({"item": item, "lead": lead})
+        matrix.append({"requirement": requirement, "cells": cells})
+
+    for row in matrix:
+        for index, cell in enumerate(row["cells"]):
+            if cell["lead"]:
+                columns[index]["leads"] += 1
+
+    active = sorted(
+        list(role.matches.select_related("candidate")), key=scoring.sort_key
+    )
+    chosen_ids = {column["candidate"].id for column in columns}
+    suggestions = [
+        {"candidate": match.candidate, "match": match}
+        for match in active
+        if match.candidate_id not in chosen_ids
+    ][:6]
+
+    return render(
+        request,
+        "sourcing/compare.html",
+        {
+            "role": role,
+            "columns": columns,
+            "matrix": matrix,
+            "suggestions": suggestions,
+            "max_compare": MAX_COMPARE,
+            "candidate_ids": ",".join(str(column["candidate"].id) for column in columns),
+        },
+    )
+
+
+@require_GET
+def brief(request, role_id: int):
+    """A client-ready shortlist document: printable, shareable, evidence attached."""
+    role = get_object_or_404(Role, pk=role_id)
+    matches = sorted(
+        list(role.matches.select_related("candidate")), key=scoring.sort_key
+    )
+    active = [m for m in matches if m.stage != MatchStage.DISMISSED]
+    shortlisted = [m for m in active if m.stage == MatchStage.SHORTLISTED]
+    chosen = shortlisted or active[:5]
+
+    entries = []
+    for match in chosen:
+        items = scoring.ordered_items((match.breakdown or {}).get("items", []))
+        entries.append(
+            {
+                "match": match,
+                "candidate": match.candidate,
+                "met": [i for i in items if i["status"] == "MET"][:5],
+                "gaps": [i for i in items if i["status"] in ("MISS", "UNKNOWN")][:4],
+                "blockers": (match.breakdown or {}).get("blockers", []),
+                "counts": (match.breakdown or {}).get("counts", {}),
+            }
+        )
+
+    return render(
+        request,
+        "sourcing/brief.html",
+        {
+            "role": role,
+            "entries": entries,
+            "from_shortlist": bool(shortlisted),
+            "stats": ingest.role_stats(role),
+            "generated": timezone.localtime(),
+        },
+    )
+
+
+@require_GET
+def insights(request):
+    """The supply side: what the pool can cover, and where it is thin."""
+    return render(request, "sourcing/insights.html", insight_service.build_insights())

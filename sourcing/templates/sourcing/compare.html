@@ -1,0 +1,125 @@
+{% extends "sourcing/base.html" %}
+{% block title %}Compare · {{ role.title }} · Orin{% endblock %}
+
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="{% url 'roles' %}">Roles</a><span aria-hidden="true">/</span>
+  <a href="{% url 'role' role.id %}">{{ role.title }}</a><span aria-hidden="true">/</span>
+  <span>Compare</span>
+</nav>
+
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Side by side</p>
+    <h1>Compare candidates</h1>
+    <p class="lede">
+      The same weighted requirements read across {{ columns|length }} people against
+      <b>{{ role.title }}</b>. The highlighted cell is the strongest evidence for that
+      requirement — the row tells you who actually wins it.
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="{% url 'role' role.id %}">← Back to role</a>
+  </div>
+</div>
+
+{% if columns|length < 2 %}
+<div class="empty-panel">
+  <span class="empty-mark" aria-hidden="true">⇄</span>
+  <h2>Pick at least two people</h2>
+  <p>Comparison reads one requirement at a time across the people you choose. Go back to the role and tick two to four candidates, or add one from below.</p>
+  {% if suggestions %}
+  <div class="chip-row center">
+    {% for suggestion in suggestions %}
+    <a class="chip chip-action" href="?candidates={% for column in columns %}{{ column.candidate.id }},{% endfor %}{{ suggestion.candidate.id }}">
+      + {{ suggestion.candidate.full_name }}
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <a class="btn btn-primary" href="{% url 'role' role.id %}">Back to the shortlist</a>
+</div>
+
+{% else %}
+<div class="compare-legend">
+  <span class="legend-item status-met"><span class="status-ico">✓</span> met</span>
+  <span class="legend-item status-partial"><span class="status-ico">◐</span> partial</span>
+  <span class="legend-item status-unknown"><span class="status-ico">?</span> unknown</span>
+  <span class="legend-item status-miss"><span class="status-ico">✗</span> miss</span>
+  <span class="legend-hint">Highlighted = strongest evidence in that row</span>
+</div>
+
+<div class="compare-wrap">
+  <table class="compare-table">
+    <thead>
+      <tr>
+        <th class="cmp-req">Requirement</th>
+        {% for column in columns %}
+        <th class="cmp-col">
+          <div class="cmp-person">
+            <span class="avatar av-{{ column.candidate.avatar_tone }}">{{ column.candidate.initials }}</span>
+            <a class="cand-name" href="{% url 'role_candidate' role.id column.candidate.id %}">{{ column.candidate.full_name }}</a>
+            <span class="muted small">{{ column.candidate.location_label }}</span>
+          </div>
+          <div class="cmp-score">
+            <span class="score-num verdict-text-{{ column.match.verdict|lower }}">{{ column.match.score }}</span>
+            <span class="verdict verdict-{{ column.match.verdict|lower }}">{{ column.match.get_verdict_display }}</span>
+          </div>
+          <span class="cmp-leads">{{ column.leads }} requirement{{ column.leads|pluralize }} led</span>
+        </th>
+        {% endfor %}
+      </tr>
+    </thead>
+
+    <tbody>
+      {% for row in matrix %}
+      <tr>
+        <th class="cmp-req">
+          <span class="req-dot kind-{{ row.requirement.kind|lower }}"></span>
+          <span class="cmp-req-label">{{ row.requirement.label }}</span>
+          {% if row.requirement.is_must_have %}<span class="cmp-must">must</span>{% endif %}
+        </th>
+        {% for cell in row.cells %}
+        <td class="cmp-cell {% if cell.item %}status-{{ cell.item.status|lower }}{% endif %}{% if cell.lead %} is-lead{% endif %}">
+          {% if cell.item %}
+            <span class="status-ico">
+              {% if cell.item.status == 'MET' %}✓{% elif cell.item.status == 'PARTIAL' %}◐{% elif cell.item.status == 'UNKNOWN' %}?{% else %}✗{% endif %}
+            </span>
+            <span class="cmp-points">{{ cell.item.points }}/{{ cell.item.possible }}</span>
+          {% else %}
+            <span class="muted">—</span>
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+
+    <tfoot>
+      <tr>
+        <th class="cmp-req">Weighted total</th>
+        {% for column in columns %}
+        <td class="cmp-total">
+          <b class="verdict-text-{{ column.match.verdict|lower }}">{{ column.match.score }}</b>
+          <span class="muted small">{{ column.match.breakdown.earned }} / {{ column.match.breakdown.possible }} pts</span>
+        </td>
+        {% endfor %}
+      </tr>
+    </tfoot>
+  </table>
+</div>
+
+{% if suggestions %}
+<div class="compare-add">
+  <p class="group-label">Add to the comparison (max {{ max_compare }})</p>
+  <div class="chip-row">
+    {% for suggestion in suggestions %}
+    <a class="chip chip-action" href="?candidates={{ candidate_ids }},{{ suggestion.candidate.id }}">
+      + {{ suggestion.candidate.full_name }} · {{ suggestion.match.score }}
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

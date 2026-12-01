@@ -13,14 +13,17 @@ Costing and visa routing live in the compliance team's world; sourcing lives in 
 
 ---
 
-## What the three screens do
+## What the screens do
 
 | Screen | Job |
 |---|---|
 | **Roles** | Every open req, its pipeline at a glance, and the three strongest people against it |
-| **Role workspace** | The requirements rail (editable, weighted) beside the ranked shortlist. Change a weight and the order recomputes |
+| **Role workspace** | The requirements rail (editable, weighted) beside the ranked shortlist. Change a weight and the order recomputes **live**, without a page reload |
 | **Candidate evidence** | One person against one role: every requirement marked MET / PARTIAL / MISS / UNKNOWN, with the quoted reason and the points earned |
+| **Compare** | Two to four people read side by side against the same requirements, with the strongest cell per row highlighted |
+| **Shortlist brief** | A client-ready, printable document: each shortlisted person, why they fit, and what to verify |
 | **Talent pool** | Everyone sourced, deduped across sources, with their best-matching role |
+| **Pool insights** | Supply-side analytics: skill coverage, mobility, and where the pool is thin against open roles' must-haves |
 
 ---
 
@@ -110,7 +113,7 @@ The UI is server-rendered; these endpoints back its interactions and are usable 
 | `POST` | `/api/roles/<id>/candidates` | Paste one or many `---`-separated profiles into a role |
 | `POST` | `/api/candidates` | Add to the pool; scores against every open role |
 | `POST` | `/api/roles/<id>/rescore` | Recompute every match for the role |
-| `PATCH` | `/api/requirements/<id>` | Change weight or must-have; re-ranks the role |
+| `PATCH` | `/api/requirements/<id>` | Change weight or must-have; returns the re-ranked shortlist + stats so the UI updates without a reload |
 | `POST` | `/api/roles/<id>/requirements` | Add a manual requirement |
 | `POST` | `/api/matches/<id>/stage` | `RANKED`, `SHORTLISTED`, `DISMISSED` |
 | `GET` | `/health` | Engine + database status |
